@@ -951,7 +951,8 @@ player's own version numbers (shown in the game as "INSANE! vN" and on the site'
 - Text controls on the game page (package 113; the project owner sent Gemini, in the Nanobrowser extension, to play a
   room's match: it could not click the menus drawn in the canvas, its browser offering no clicks by position, and
   stopped after three key presses that changed nothing on the page, Nanobrowser's rule): a panel under the game,
-  "Text controls" (`dist/pages/agent.js`, open with `?agent=1`), shows the game in words and works it with HTML
+  "Text controls" (`dist/pages/agent.js`; open with `agent=1` in the address, which the Online play panel's new
+  "Copy invite link for an AI" puts in a room's link), shows the game in words and works it with HTML
   buttons. The game tells it every few frames, in English, which screen is up and what is on it
   (`scripts/base/ui/page_view.lua`, through the page bridge the Gemini panel uses): the menu and player 1's keys,
   Control Settings, the network pages and the room's players, the mode menu, the character selection's slots (whose are

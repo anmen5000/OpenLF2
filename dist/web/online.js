@@ -1606,6 +1606,9 @@
         <label>Room <input id="online-room" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off"></label>
         <button type="button" id="online-new">New room</button>
         <button type="button" id="online-copy">Copy invite link</button>
+        <button type="button" id="online-copy-ai"
+          title="The same link with the text controls open under the game, for an AI that browses web pages"
+          >Copy invite link for an AI</button>
         <button type="button" id="online-report" title="The network's last minute, as text, for a bug report">Copy network report</button>
       </div>
       <div class="row">
@@ -1678,24 +1681,29 @@
       storageSet(STORAGE.room, online.room);
       render();
     });
-    $('online-copy').addEventListener('click', async () => {
+    const copyInvite = async (id, label, forAi) => {
       const link = new URL(root.location.href);
       link.searchParams.set('room', online.room);
       if (online.relay) link.searchParams.set('relay', online.relay);
       // Friends play the same game: the original, or the same mod.
       if (online.pack) link.searchParams.set('pack', online.pack);
       else link.searchParams.delete('pack');
+      // For an AI that browses web pages: the page's text controls open (dist/pages/agent.js, package 113).
+      if (forAi) link.searchParams.set('agent', '1');
+      else link.searchParams.delete('agent');
       // The project site shows the game further down the page, in its "play" section.
       link.hash = document.getElementById('play') ? 'play' : '';
-      const button = $('online-copy');
+      const button = $(id);
       try {
         await root.navigator.clipboard.writeText(link.href);
         button.textContent = 'Link copied';
       } catch (error) {
-        root.prompt('Send this link to your friend:', link.href);
+        root.prompt(forAi ? 'Send this link to the AI:' : 'Send this link to your friend:', link.href);
       }
-      setTimeout(() => { button.textContent = 'Copy invite link'; }, 2000);
-    });
+      setTimeout(() => { button.textContent = label; }, 2000);
+    };
+    $('online-copy').addEventListener('click', () => copyInvite('online-copy', 'Copy invite link', false));
+    $('online-copy-ai').addEventListener('click', () => copyInvite('online-copy-ai', 'Copy invite link for an AI', true));
 
     $('online-report').addEventListener('click', async () => {
       const button = $('online-report');

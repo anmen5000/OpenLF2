@@ -354,8 +354,10 @@
     if (root.MutationObserver) {
       new root.MutationObserver(hero).observe(stage, { attributes: true, attributeFilter: ['class'] });
     }
+    // Open with agent=1 in the address: its query, or after the invite link's #play too (pasted at the end of one).
     const params = new URLSearchParams(root.location.search);
-    if (params.get('agent') === '1' || storage.get() === '1') panel.open = true;
+    const asked = params.get('agent') === '1' || /[#&]agent=1(&|$)/.test(root.location.hash);
+    if (asked || storage.get() === '1') panel.open = true;
     panel.addEventListener('toggle', () => storage.set(panel.open ? '1' : '0'));
     // Keys pressed on the page (the game's own or any other), said at once while the panel is open: each lands on the
     // page. (Closed, nothing is said: a screen reader user playing with the keyboard is not told every key.)
