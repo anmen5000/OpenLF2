@@ -64,6 +64,15 @@ function dialog.update(state, input, context)
     return result
 end
 
+-- The web page's text controls (base/ui/page_view): the buttons by name and their centres, the staying one first;
+-- leaving the fight too, not quitting the game (a page has no use for a game that quit).
+function dialog.page_buttons(state)
+    local kind = kinds[state.kind]
+    local buttons = {{label = kind.stay, x = targets[2].x, y = targets[2].y}}
+    if state.kind == "leave" then buttons[2] = {label = kind.confirm, x = targets[1].x, y = targets[1].y} end
+    return buttons
+end
+
 local function bold(context, text, x, y, variant)
     for _, offset in ipairs({{-1, 1}, {-1, 0}, {0, 1}, {0, 0}}) do
         font.draw(context, text, x + offset[1], y + offset[2], variant, nil, "center")

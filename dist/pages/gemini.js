@@ -456,18 +456,27 @@
     if (kept && Number.isInteger(kept.won) && Number.isInteger(kept.lost)) tally = { won: kept.won, lost: kept.lost };
   } catch (error) { /* none */ }
 
-  root.OpenLF2AiPlan = '';
-  root.OpenLF2AiPlanSeq = 0;
+  // The page's text for the game (OpenLF2AiPlan, read when OpenLF2AiPlanSeq changes) is shared: these orders are one
+  // part of it, the text controls' commands (agent.js, package 113) another.
+  if (!root.OpenLF2PagePlan) {
+    const parts = {};
+    if (typeof root.OpenLF2AiPlan !== 'string') root.OpenLF2AiPlan = '';
+    if (typeof root.OpenLF2AiPlanSeq !== 'number') root.OpenLF2AiPlanSeq = 0;
+    root.OpenLF2PagePlan = {
+      set(name, text) {
+        if ((parts[name] || '') === text) return;
+        parts[name] = text;
+        root.OpenLF2AiPlan = Object.keys(parts).sort().map((key) => parts[key]).filter(Boolean).join('\n');
+        root.OpenLF2AiPlanSeq = (root.OpenLF2AiPlanSeq + 1) % 1000000000;
+      },
+    };
+  }
   let panel = null;
   let render = () => {};
   const commander = new Commander({
     fetch: (...args) => root.fetch(...args),
     url: () => (root.OpenLF2Online && typeof root.OpenLF2Online.relayFile === 'function' ? root.OpenLF2Online.relayFile('gemini/api/plan') : ''),
-    publish: (text) => {
-      if (text === root.OpenLF2AiPlan) return;
-      root.OpenLF2AiPlan = text;
-      root.OpenLF2AiPlanSeq = (root.OpenLF2AiPlanSeq + 1) % 1000000000;
-    },
+    publish: (text) => root.OpenLF2PagePlan.set('orders', text),
     onChange: (what) => {
       if (what === 'tally') storage.set(STORAGE.tally, JSON.stringify(commander.tally));
       render();

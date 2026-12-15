@@ -681,6 +681,37 @@ local function navigation_page(state)
     return {page = "menu", remember = true, targets = targets}
 end
 
+-- The web page's text controls (base/ui/page_view): a page's buttons by name and where a click lands, the centre of
+-- the areas the keyboard navigation above knows. The menu offers the three entries a player needs (not Recording,
+-- the website, Options or Exit); the other pages their OK and Cancel.
+function screen.page_buttons(state)
+    local spec = navigation_page(state)
+    local targets, page, buttons = spec.targets, state.page, {}
+    if spec.page ~= page then return buttons end
+    local function add(index, label)
+        local area = targets[index]
+        if area then buttons[#buttons + 1] = {label = label, x = area.x, y = area.y} end
+    end
+    if page == "menu" then
+        add(1, "Game Start")
+        add(2, "Network Game")
+        add(3, "Control Settings")
+    elseif page == "controls" then
+        -- Four players' name, device and seven keys, then OK and Cancel.
+        add(37, "OK")
+        add(38, "Cancel")
+    elseif page == "recording" then
+        add(6, "OK")
+        add(7, "Cancel")
+    elseif page == "recorded" then
+        add(1, "OK")
+    elseif page == "options" then
+        add(#targets - 1, "OK")
+        add(#targets, "Cancel")
+    end
+    return buttons
+end
+
 function screen.update(state, flow_input, context)
     state.display = {}
     state.features = flow_input.filters

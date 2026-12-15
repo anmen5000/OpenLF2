@@ -54,6 +54,7 @@ module=game/speed|game/speed.lua
 module=game/room|game/room.lua
 module=game/network|game/network.lua
 module=ui/network|ui/network.lua
+module=ui/page_view|ui/page_view.lua
 module=i18n/i18n|i18n/i18n.lua
 module=i18n/baked|i18n/baked.lua
 module=i18n/english|i18n/english.lua

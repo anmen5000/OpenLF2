@@ -948,6 +948,28 @@ player's own version numbers (shown in the game as "INSANE! vN" and on the site'
   8-22, John 7-23; a round is no slower against Sauce's AI (Davis, 20 games: 10.5 s, 14.4 against XOI). Not tried on
   Windows: Wine's `cmd` ran the settings, the relay's setting and the three jobs' lines, PowerShell 7 the folder
   checks
+- Text controls on the game page (package 113; the project owner sent Gemini, in the Nanobrowser extension, to play a
+  room's match: it could not click the menus drawn in the canvas, its browser offering no clicks by position, and
+  stopped after three key presses that changed nothing on the page, Nanobrowser's rule): a panel under the game,
+  "Text controls" (`dist/pages/agent.js`, open with `?agent=1`), shows the game in words and works it with HTML
+  buttons. The game tells it every few frames, in English, which screen is up and what is on it
+  (`scripts/base/ui/page_view.lua`, through the page bridge the Gemini panel uses): the menu and player 1's keys,
+  Control Settings, the network pages and the room's players, the mode menu, the character selection's slots (whose are
+  this computer's, what each is choosing, the countdown, the computer players, the options), the match's fighters
+  (yours first: HP, MP, place, facing, state; the nearest enemy and which way to it) and its end. Its buttons: the
+  screen's own where a click works (Game Start, Network Game, Control Settings; Host a room, Join a room, OK, START,
+  Cancel; the quit question's), each a click at the centre the keyboard navigation already knows (`page_buttons` in
+  `launch.lua`, `network.lua`, `quit_dialog.lua`); player 1's keys - the seven, half a second's walk, runs, Attack
+  three times, a jump attack, a held Defend, the eight Defend-direction-Attack/Jump moves - held for some frames and
+  merged into the first player's keys as the on-screen gamepad's are (in a network room, this computer's first slot),
+  counted in the frames that run; player 1's name; a room code to join; and a fighter by name (the presses that bring
+  your slot's choice there). Its status line changes with every button and every key pressed on the page, at once.
+  The page's text for the game is shared with the Gemini panel's orders (`OpenLF2PagePlan`). Only in the web build;
+  elsewhere nothing changes. Tried with the v112 engine and these scripts in Chromium, two pages in a room on a local
+  relay, by the panel alone: main menu, name, Control Settings, Host, Join, START, VS mode, the selection (Davis
+  chosen by name), Fight!, walking, running, attacks, D→A and D↓A thrown (Davis's D↑A wants 225 MP: nothing, as with
+  the keys), the quit question, leaving the room; every one of the 28 actions changed the page's live text as
+  Nanobrowser reads it
 ### Changed
 - The game, and INSANE! and XOI's thinking in it, run in half the time, the play the same (package 109, the project
   owner's question once `hoc-chieu.bat` had made his training quicker: could XOI think faster too, for the training to

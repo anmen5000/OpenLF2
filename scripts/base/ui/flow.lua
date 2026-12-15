@@ -18,6 +18,7 @@ local control = require("base/game/control")
 local user_options = require("base/game/options")
 local touch_gamepad = require("base/ui/touch_gamepad")
 local quit_dialog = require("base/ui/quit_dialog")
+local page_view = require("base/ui/page_view")
 local flow = {}
 local learn_ahead -- (below)
 local function screen_module(name)
@@ -63,7 +64,9 @@ function flow.create(options)
         pointer_x = 0, pointer_y = 0, previous_button = false, volume_frames = 0,
         touch_gamepad = touch_gamepad.create(user_options.current().gamepad, user_options.current().digipad), mouse_touch = false,
         -- Optional mouse input can stand in for touch while testing the on-screen gamepad.
-        mouse_touch_enabled = options.mouse_touch == true}
+        mouse_touch_enabled = options.mouse_touch == true,
+        -- The web page's text controls (nil without the page).
+        page_view = page_view.create()}
     music.play("bgm/main.wma")
     -- A startup recording is already queued by the host; route consumes it on the first frame.
     if options.start_screen == "replay" then state.active = "title" end
@@ -368,6 +371,8 @@ end
 -- and `click`, a fresh press of the left button.
 function flow.update(state, raw, context)
     local input = controls.read(controls.current(), raw)
+    -- The web page's text controls: what the game shows, told in words; a click or player 1's keys from the page.
+    if state.page_view then page_view.before(state.page_view, state, input) end
     i18n.host(input.filters and input.filters.text)
     -- Alt+Enter, from any screen: the fullscreen option flips (and is saved like the options page does).
     if input.toggle_fullscreen and input.filters and input.filters.window then
@@ -460,6 +465,8 @@ function flow.update(state, raw, context)
             end
         end
     end
+    -- (A frame runs: the page's held keys count it.)
+    if state.page_view then page_view.ran(state.page_view) end
     local joining_cli = state.network_cli and state.active == "network"
     if input.pointer_x and input.pointer_x >= 0 and input.pointer_y >= 0 then
         state.pointer_x, state.pointer_y = input.pointer_x, input.pointer_y

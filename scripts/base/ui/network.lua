@@ -58,6 +58,24 @@ local function navigation_spec(state)
     return {page = page, targets = {target(0x104, 0x112 + dy, 0x223, 0x12c + dy), target(0x104, 0x131 + dy, 0x223, 0x14a + dy),
         target(0x104, 0x150 + dy, 0x223, 0x169 + dy)}}
 end
+-- The web page's text controls (base/ui/page_view): this page's buttons by name, where a click lands (the centres
+-- navigation_spec knows). START only while it can start the game.
+function screen.page_buttons(state)
+    local spec = navigation_spec(state)
+    local labels
+    if spec.page == "lobby_host" then
+        local lobby = transport.lobby(state.session) or {}
+        labels = {lobby.can_start and "START" or false, "Cancel (leave the room)"}
+    elseif spec.page == "lobby" then labels = {"Cancel (leave the room)"}
+    elseif spec.page == "waiting" then labels = {"Cancel"}
+    elseif spec.page == "join" then labels = {"OK (join the room)", "Cancel"}
+    else labels = {"Host a room (Waiting for Opponent)", "Join a room (Connect to Opponent)", "Cancel"} end
+    local buttons = {}
+    for index, area in ipairs(spec.targets) do
+        if labels[index] then buttons[#buttons + 1] = {label = labels[index], x = area.x, y = area.y} end
+    end
+    return buttons
+end
 function screen.update(state, flow_input, context)
     local input = navigation.apply(state.nav, flow_input, navigation_spec(state))
     state.pointer_x, state.pointer_y = input.pointer_x, input.pointer_y

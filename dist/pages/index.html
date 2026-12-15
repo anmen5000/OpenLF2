@@ -316,6 +316,11 @@
         press <b>Play through another computer</b> and type the code it shows. The faster computer runs the game and sends its
         picture and sound; the slow one's keys play one of its players. — Máy yếu chơi nhờ máy mạnh: máy mạnh bấm
         <b>Let another computer play</b> lấy mã, máy yếu bấm <b>Play through another computer</b> rồi nhập mã.</p>
+      <p class="lede"><b>Text controls</b> (under the game) tell the game in words - the screen, the room's players, your
+        slot, your fighter's HP and place - and work it with ordinary buttons: the menus, player 1's keys, a fighter by
+        name. For an AI that reads web pages and clicks their buttons (Gemini in Nanobrowser, say) or a screen reader.
+        Open it by its title, or add <code>&amp;agent=1</code> to the page's address or an invite link. — Điều khiển bằng
+        chữ cho AI: khung dưới hình game.</p>
 
       <div class="play-controls">
         <div class="game-choice">
@@ -406,6 +411,8 @@
 <script src="online.js"></script>
 <!-- Gemini plays along (gemini.js): Gemini commands the computer players, through the relay's page /gemini. -->
 <script src="gemini.js"></script>
+<!-- Text controls (agent.js): the game in words and buttons, for AI browsers and screen readers. After gemini.js. -->
+<script src="agent.js"></script>
 <script src="hf-direct.js"></script>
 <script src="hf-remote.js"></script>
 <script src="hero-fighter.js"></script>
