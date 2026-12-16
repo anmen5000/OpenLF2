@@ -984,6 +984,18 @@
           check now plays the brain there was before the run too (<code>xoi-&lt;mod&gt;\brain.txt</code>, or the zip's own) and
           keeps it when the new one does not win more — nothing is packed then, nothing changes. A <code>hoc-sau</code> folder
           of package 81 or older (58-number data) cannot go on: rename it first (the kit says so).</li>
+        <li><b>An action queue for AI players</b> (package 114). The <b>Text controls</b> panel has a field for a line of
+          actions - for example <code>walk_right 400, attack 3, D&gt;A, wait 300, run_left 600, defend 500</code> - and a
+          button <b>Run the queue</b> (or Enter): the game presses them one after another, so an AI that types one line
+          keeps its fighter moving, dodging and striking while it thinks of the next, instead of one move and a long wait.
+          The panel shows which action is on and the time left. Actions: <code>D&gt;A</code>, <code>D&lt;J</code>,
+          <code>D^A</code>, <code>DvJ</code>... and <code>DJA</code> (<code>&gt;</code> forward, <code>&lt;</code> back, as the
+          fighter faces), <code>attack</code>/<code>jump</code> with a number of times, <code>defend</code>,
+          <code>walk_left</code>/<code>right</code>/<code>up</code>/<code>down</code> and <code>run_left</code>/<code>right</code>
+          with milliseconds, <code>dash_left</code>/<code>right</code>, <code>jump_attack</code>, <code>run_attack_left</code>/<code>right</code>,
+          <code>face_left</code>/<code>right</code>, <code>wait</code> milliseconds; 30 s at most. The panel now has a guide
+          for an AI player too ("Guide for an AI player (read this first)"), so the prompt for one can be short. And the
+          panel's runs and special moves come out every time in a room as well (before, a run often failed there).</li>
         <li><b>Text controls for AI browsers</b> (package 113). Under the game on the game page, the panel <b>Text
           controls</b> shows the game in words - which screen is up, the room's players, your slot on the character
           selection, your fighter's HP, MP and place and the nearest enemy - and works it with HTML buttons: the menus a
@@ -1267,6 +1279,18 @@
           (<code>xoi-&lt;tên&gt;\brain.txt</code>, hay bộ não trong file zip) và giữ nguyên nó khi bộ mới không thắng nhiều hơn —
           không gói gì, không đổi gì. Thư mục <code>hoc-sau</code> của gói 81 trở về trước (dữ liệu 58 số) không chạy tiếp được:
           đổi tên nó trước (kit sẽ báo).</li>
+        <li><b>Chuỗi hành động cho AI</b> (gói 114). Khung <b>Text controls</b> có ô ghi một chuỗi hành động - ví dụ
+          <code>walk_right 400, attack 3, D&gt;A, wait 300, run_left 600, defend 500</code> - và nút <b>Run the queue</b> (hay
+          bấm Enter): game bấm lần lượt từng hành động, nên AI chỉ cần gõ một dòng là nhân vật cứ di chuyển, né và ra đòn
+          liên tục trong lúc AI nghĩ lượt sau, thay vì ra một chiêu rồi đứng im chờ. Khung cho biết đang làm hành động nào
+          và còn bao lâu. Các hành động: <code>D&gt;A</code>, <code>D&lt;J</code>, <code>D^A</code>, <code>DvJ</code>... và
+          <code>DJA</code> (<code>&gt;</code> là tiến, <code>&lt;</code> là lùi, theo hướng nhân vật đang nhìn),
+          <code>attack</code>/<code>jump</code> kèm số lần, <code>defend</code>, <code>walk_left</code>/<code>right</code>/<code>up</code>/<code>down</code>
+          và <code>run_left</code>/<code>right</code> kèm số mili giây, <code>dash_left</code>/<code>right</code>,
+          <code>jump_attack</code>, <code>run_attack_left</code>/<code>right</code>, <code>face_left</code>/<code>right</code>,
+          <code>wait</code> kèm mili giây; tối đa 30 giây. Khung giờ có sẵn hướng dẫn cho AI ("Guide for an AI player (read
+          this first)"), nên lời dặn AI chỉ cần ngắn. Và chạy, chiêu đặc biệt bấm từ khung giờ ra lần nào cũng được, cả khi
+          đánh trong phòng mạng (trước đây chạy trong phòng hay bị hụt).</li>
         <li><b>Điều khiển bằng chữ cho AI duyệt web</b> (gói 113). Dưới hình game trên trang game có khung <b>Text
           controls</b>: kể game bằng chữ - đang ở màn nào, ai trong phòng, ô của bạn khi chọn nhân vật, máu (HP), MP và vị trí
           nhân vật của bạn, đối thủ gần nhất - và có nút HTML để điều khiển: các nút menu bấm chuột được (Network Game,

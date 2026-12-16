@@ -971,6 +971,28 @@ player's own version numbers (shown in the game as "INSANE! vN" and on the site'
   chosen by name), Fight!, walking, running, attacks, D→A and D↓A thrown (Davis's D↑A wants 225 MP: nothing, as with
   the keys), the quit question, leaving the room; every one of the 28 actions changed the page's live text as
   Nanobrowser reads it
+- An action queue in the Text controls (package 114; the project owner asked for it: Gemini, playing by the panel,
+  threw one move and then stood still four seconds while it thought of the next): a field and "Run the queue" (or
+  Enter) take a line of actions separated by commas - `D>A`, `D<J`, `D^A`, `DvJ` and the rest, `DJA` (`>` forward and
+  `<` back as the fighter faces when the action begins; the arrows as on screen), `attack [times]`, `jump [times]`,
+  `defend [ms]`, `walk_left`/`walk_right`/`walk_up`/`walk_down`/`walk_forward`/`walk_back [ms]`,
+  `run_left`/`run_right`/`run_forward`/`run_back [ms: then stopped]`, `dash_left`/`dash_right`, `jump_attack`,
+  `run_attack_left`/`run_attack_right`, `face_left`/`face_right`, `wait ms` - up to 30 s and 240 key steps, sent to
+  the game once and pressed one after another while the agent thinks (`queue` in `scripts/base/ui/page_view.lua`, in
+  place of the keys still to come). The panel says which action is on and the time left, then "Action queue done";
+  one it does not know, or too long a one, is not run, and the status line says why. And the panel carries a guide
+  for an AI player ("Guide for an AI player (read this first) - Hướng dẫn cho AI"): work by the panel and its status
+  line only, join the room, choose a fighter, fight with the queue, stop at "The match is over" - so that what an
+  agent is told can be short. Besides, the keys a page presses are seen now: a match reads the keys every other
+  frame, as LF2 does, and the panel's presses and gaps of 2 frames, counted in the frames that ran, met a room's
+  frames as they came (late ones catch up two to a display refresh, and the relay merges what reaches it within one
+  beat): two games in one browser in a room on a local relay, Right twice made a run 7 times in 12. Presses and gaps
+  are 3 frames (a run's second Right 6 frames after the first, within the game's 10; counted so, 11 runs in 12),
+  Defend, a direction and Attack/Jump follow each other without a gap, and in a room a step lasts its frames by the
+  clock, as the beat does. The same two games: 48 of 48 (runs both ways, dashes, D→A, Attack three times, twelve
+  times each), and a game alone 16 of 16.
+  The match's lines name LF2's state 15 ("busy": stopping, landing, picking up or throwing), and the character
+  selection's "How many computer players" no longer shows -100 for a moment
 ### Changed
 - The game, and INSANE! and XOI's thinking in it, run in half the time, the play the same (package 109, the project
   owner's question once `hoc-chieu.bat` had made his training quicker: could XOI think faster too, for the training to

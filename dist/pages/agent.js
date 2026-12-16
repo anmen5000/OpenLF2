@@ -12,7 +12,8 @@
 // 1's keys, which go to the game as lines "ui <number> <verb> <rest>" of globalThis.OpenLF2AiPlan, beside the Gemini
 // panel's orders (OpenLF2PagePlan keeps both). Its status line changes with every key pressed on the page and every
 // button pressed in it: a browser agent that stops after a few actions that change nothing on the page sees each one
-// land.
+// land. Its action queue (package 114) takes a line of actions - "walk_left 500, D>A, wait 300, attack 3" - and
+// presses them one after another while the agent thinks of its next turn.
 (function (root) {
   'use strict';
 
@@ -20,26 +21,103 @@
   const KEEP = 12; // commands kept in the page's text (the game reads it every frame)
   const ACTIONS = ['Up', 'Down', 'Left', 'Right', 'Attack', 'Jump', 'Defend'];
   // The key buttons: label, what a screen reader or an agent is told, and the key steps (letters u d l r c b f, _ for
-  // none, each with the frames it is held; a frame is 1/30 s).
+  // none, each with the frames it is held; a frame is 1/30 s). A match reads the keys every other frame, as LF2 does:
+  // presses and gaps of 3 frames are seen there (in a network room too, scripts/base/ui/page_view.lua), and a run's
+  // second Right comes 6 frames after the first, within the 10 the game allows.
   const KEYS = [
     [['Up', 'Up', 'u3'], ['Down', 'Down', 'd3'], ['Left', 'Left', 'l3'], ['Right', 'Right', 'r3'],
       ['Attack', 'Attack', 'c3'], ['Jump', 'Jump', 'b3'], ['Defend', 'Defend', 'f3']],
     [['Walk left', 'Walk left for half a second', 'l15'], ['Walk right', 'Walk right for half a second', 'r15'],
       ['Walk up', 'Walk up (into the screen) for half a second', 'u15'],
       ['Walk down', 'Walk down (out of the screen) for half a second', 'd15'],
-      ['Run left', 'Run left (Left twice)', 'l2,_2,l2'], ['Run right', 'Run right (Right twice)', 'r2,_2,r2']],
-    [['Attack ×3', 'Attack three times', 'c2,_4,c2,_4,c2'],
-      ['Jump attack', 'Jump, then Attack in the air', 'b2,_6,c2'],
+      ['Run left', 'Run left (Left twice)', 'l3,_3,l3'], ['Run right', 'Run right (Right twice)', 'r3,_3,r3']],
+    [['Attack ×3', 'Attack three times', 'c3,_3,c3,_3,c3'],
+      ['Jump attack', 'Jump, then Attack in the air', 'b3,_5,c3'],
       ['Defend ½ s', 'Defend for half a second', 'f15']],
-    [['D→A', 'Special move: Defend, Right, Attack', 'f2,_2,r2,_2,c2'],
-      ['D←A', 'Special move: Defend, Left, Attack', 'f2,_2,l2,_2,c2'],
-      ['D↑A', 'Special move: Defend, Up, Attack', 'f2,_2,u2,_2,c2'],
-      ['D↓A', 'Special move: Defend, Down, Attack', 'f2,_2,d2,_2,c2'],
-      ['D→J', 'Special move: Defend, Right, Jump', 'f2,_2,r2,_2,b2'],
-      ['D←J', 'Special move: Defend, Left, Jump', 'f2,_2,l2,_2,b2'],
-      ['D↑J', 'Special move: Defend, Up, Jump', 'f2,_2,u2,_2,b2'],
-      ['D↓J', 'Special move: Defend, Down, Jump', 'f2,_2,d2,_2,b2']],
+    [['D→A', 'Special move: Defend, Right, Attack', 'f3,r3,c3'],
+      ['D←A', 'Special move: Defend, Left, Attack', 'f3,l3,c3'],
+      ['D↑A', 'Special move: Defend, Up, Attack', 'f3,u3,c3'],
+      ['D↓A', 'Special move: Defend, Down, Attack', 'f3,d3,c3'],
+      ['D→J', 'Special move: Defend, Right, Jump', 'f3,r3,b3'],
+      ['D←J', 'Special move: Defend, Left, Jump', 'f3,l3,b3'],
+      ['D↑J', 'Special move: Defend, Up, Jump', 'f3,u3,b3'],
+      ['D↓J', 'Special move: Defend, Down, Jump', 'f3,d3,b3']],
   ];
+
+  // ---- The action queue (package 114) ----
+  // Actions separated by commas, semicolons or new lines, each made of the key steps above; times in milliseconds (a
+  // frame is 1/30 s), 30 s of them at most. > and < are forward and back, as the fighter faces when the step begins.
+  const FRAME_MS = 1000 / 30;
+  const MOST_FRAMES = 900;
+  const MOST_STEPS = 240; // as scripts/base/ui/page_view.lua keeps
+  const QUEUE_HELP = 'D>A D<A D^A DvA D>J D<J D^J DvJ DJA (> forward, < back, ^ up, v down; → ← ↑ ↓ the screen\'s '
+    + 'directions) · attack [times] · jump [times] · defend [ms] · walk_left / walk_right / walk_up / walk_down / '
+    + 'walk_forward / walk_back [ms, 500 if none] · run_left / run_right / run_forward / run_back [ms: then stop] · '
+    + 'dash_left / dash_right · jump_attack · run_attack_left / run_attack_right · face_left / face_right · wait ms';
+  // (3 frames at least: the game reads the keys every other frame, and a shorter press or wait may go unseen.)
+  const frameCount = (ms) => Math.max(3, Math.round(ms / FRAME_MS));
+  // So many frames of one key (or none), cut into steps of at most 90 frames (the game's longest step).
+  function hold(letter, count) {
+    const out = [];
+    for (let left = count; left > 0; left -= 90) out.push(`${letter}${Math.min(90, left)}`);
+    return out;
+  }
+  const COMBO_WAYS = { '>': '>', '<': '<', '^': 'u', v: 'd', '→': 'r', '←': 'l', '↑': 'u', '↓': 'd' };
+  const WAYS = { left: 'l', right: 'r', up: 'u', down: 'd', forward: '>', back: '<' };
+  const OPPOSITE = { l: 'r', r: 'l', u: 'd', d: 'u', '>': '<', '<': '>' };
+
+  // One action of a queue as key steps, or null when it is not one.
+  function queueAction(text) {
+    const token = String(text).trim().replace(/\s+/g, ' ');
+    let found = /^d ?([<>^v→←↑↓]) ?([aj])$/i.exec(token);
+    if (found) {
+      const way = COMBO_WAYS[found[1] === 'V' ? 'v' : found[1]];
+      return ['f3', `${way}3`, /a/i.test(found[2]) ? 'c3' : 'b3'];
+    }
+    if (/^d ?j ?a$/i.test(token)) return ['f3', 'b3', 'c3'];
+    found = /^(.+?) ?(?:[x×*] ?)?(\d+)$/i.exec(token);
+    const name = (found ? found[1] : token).toLowerCase().replace(/[ -]+/g, '_');
+    const number = found ? Number(found[2]) : null;
+    const ms = (fallback) => frameCount(number === null ? fallback : number);
+    const times = (most) => Math.min(most, Math.max(1, number === null ? 1 : number));
+    let match;
+    if (['a', 'attack', 'hit', 'punch'].includes(name)) {
+      return Array.from({ length: times(10) }, () => ['c3', '_3']).flat();
+    }
+    if (['j', 'jump'].includes(name)) return Array.from({ length: times(5) }, () => ['b3', '_23']).flat();
+    if (['d', 'defend', 'block', 'guard'].includes(name)) return number === null ? ['f3'] : hold('f', ms(0));
+    if (['wait', 'pause', 'idle', 'sleep'].includes(name)) return hold('_', ms(500));
+    if (name === 'jump_attack') return ['b3', '_5', 'c3'];
+    if ((match = /^(?:walk_)?(left|right|up|down|forward|back)$/.exec(name))) return hold(WAYS[match[1]], ms(500));
+    if ((match = /^(?:face|turn)_(left|right|forward|back)$/.exec(name))) return [`${WAYS[match[1]]}3`];
+    if ((match = /^(run|dash|run_attack)_(left|right|forward|back)$/.exec(name))) {
+      const way = WAYS[match[2]];
+      const steps = [`${way}3`, '_3', `${way}3`];
+      if (match[1] === 'dash') return steps.concat(['_5', 'b3']);
+      if (match[1] === 'run_attack') return steps.concat(['_7', 'c3']);
+      // A run goes on by itself; with a time, the opposite way stops it then.
+      return number === null ? steps : steps.concat(hold('_', ms(0)), [`${OPPOSITE[way]}3`]);
+    }
+    return null;
+  }
+
+  // A queue's text: its actions (each with its steps), all the steps, and their frames; or what is wrong with it.
+  function parseQueue(text) {
+    const actions = [];
+    const tokens = String(text || '').split(/[,;\n]+/).map((token) => token.trim()).filter(Boolean);
+    if (!tokens.length) return { error: 'The queue is empty.' };
+    for (const [index, token] of tokens.entries()) {
+      const steps = queueAction(token);
+      if (!steps) return { error: `Action ${index + 1}, "${token}", is not one this queue knows.` };
+      actions.push({ text: token, steps });
+    }
+    const steps = actions.flatMap((action) => action.steps);
+    const frames = steps.reduce((sum, step) => sum + Number(/\d+$/.exec(step)[0]), 0);
+    if (frames > MOST_FRAMES || steps.length > MOST_STEPS) {
+      return { error: `Too long: ${(frames / 30).toFixed(1)} s in ${steps.length} key steps (30 s and ${MOST_STEPS} at most).` };
+    }
+    return { actions, steps: steps.join(','), frames };
+  }
 
   // The page's text for the game (src/adapters/luajit/runtime.cpp reads globalThis.OpenLF2AiPlan when
   // OpenLF2AiPlanSeq changes): each owner's part (gemini.js's orders, this panel's commands), joined.
@@ -66,7 +144,7 @@
     const lines = text.split('\n');
     if (lines[0] !== 'view 1') return null;
     const view = { screen: '', title: '', lines: [], buttons: [], keys: null, askName: false, askRoom: false, note: '',
-      pressing: 0, fighter: null, fighters: [] };
+      pressing: 0, pressingFrames: 0, fighter: null, fighters: [], done: 0 };
     for (const line of lines.slice(1)) {
       const space = line.indexOf(' ');
       const kind = space < 0 ? line : line.slice(0, space);
@@ -86,7 +164,12 @@
         });
       }
       else if (kind === 'note') view.note = rest;
-      else if (kind === 'pressing') view.pressing = Number(rest) || 0;
+      else if (kind === 'done') view.done = Number(rest) || 0;
+      else if (kind === 'pressing') {
+        const [steps, frames] = rest.split(' ').map(Number);
+        view.pressing = steps || 0;
+        view.pressingFrames = frames || 0;
+      }
     }
     return view;
   }
@@ -137,7 +220,7 @@
     return action >= 0 ? `${name} (player 1's ${ACTIONS[action]})` : name;
   }
 
-  const api = { parseView, pagePlan, Commands, keyName, keyCode, KEYS };
+  const api = { parseView, pagePlan, Commands, keyName, keyCode, parseQueue, queueAction, KEYS, QUEUE_HELP };
   if (typeof module === 'object' && module.exports) {
     module.exports = api; // tests
     return;
@@ -145,6 +228,7 @@
 
   const commands = new Commands((text) => pagePlan(root).set('ui', text));
   let view = null; // the game's last message
+  let queue = null; // the action queue running: its actions and how many key steps it had
   let count = 0;
   let panel = null;
   const shown = {
@@ -167,6 +251,29 @@
     return `${current.title}.${first}`;
   }
 
+  // What is still to press: the action queue's action now and the time left, or the key steps left.
+  function pressingText() {
+    if (queue && view && view.done < queue.number) return 'Action queue: starting...';
+    if (!view || !view.pressing) {
+      if (queue && !queue.said) {
+        queue.said = true;
+        status(`Action queue done (${queue.actions.length} action${queue.actions.length === 1 ? '' : 's'}).`);
+      }
+      return queue ? 'Action queue done.' : '';
+    }
+    const seconds = (view.pressingFrames / 30).toFixed(1);
+    if (queue && view.pressing <= queue.steps) {
+      let done = queue.steps - view.pressing;
+      let index = 0;
+      while (index < queue.actions.length - 1 && done >= queue.actions[index].steps.length) {
+        done -= queue.actions[index].steps.length;
+        index += 1;
+      }
+      return `Action queue: ${index + 1} of ${queue.actions.length}, "${queue.actions[index].text}"; ${seconds} s left.`;
+    }
+    return `Keys still to press: ${view.pressing} steps, ${seconds} s.`;
+  }
+
   // Text set only when it changes: the panel moves when the game does, not on every message.
   function setText(element, text) {
     if (element.textContent !== text) element.textContent = text;
@@ -177,7 +284,7 @@
     const $ = (id) => panel.querySelector('#' + id);
     if (!shown.running) {
       shown.running = true;
-      for (const button of panel.querySelectorAll('.agent-keys button')) button.disabled = false;
+      for (const control of panel.querySelectorAll('.agent-keys button, .agent-keys input')) control.disabled = false;
     }
     setText($('agent-title'), view.title);
     const list = $('agent-lines');
@@ -231,7 +338,7 @@
       }
       if (fighters) select.value = String(view.fighter);
     }
-    setText($('agent-pressing'), view.pressing ? `Keys still to press: ${view.pressing} steps.` : '');
+    setText($('agent-pressing'), pressingText());
     if (view.screen !== shown.screen || view.title !== shown.title) {
       shown.screen = view.screen;
       shown.title = view.title;
@@ -277,6 +384,9 @@
         #agent label { display: flex; align-items: center; gap: .4rem; min-width: 0; }
         #agent select { font: inherit; padding: .25rem .35rem; max-width: 14rem; }
         #agent input { font: inherit; padding: .3rem .45rem; min-width: 0; box-sizing: border-box; width: 9rem; }
+        #agent input.wide { width: min(100%, 34rem); }
+        #agent ol { margin: .2rem 0 .4rem; padding-left: 1.3rem; }
+        #agent ol li { margin: .15rem 0; }
         #agent button { padding: .35rem .65rem; cursor: pointer; }
         #agent button:disabled { cursor: default; opacity: .55; }
         #agent h3 { font-size: 1rem; margin: .6rem 0 .2rem; }
@@ -288,6 +398,29 @@
       </style>
       <summary>Text controls: the game in words and buttons, for AI browsers and screen readers (Điều khiển bằng chữ cho AI)</summary>
       <p id="agent-status" role="status" aria-live="polite">#0 The game is not running yet: press Start game above.</p>
+      <div id="agent-guide">
+        <p class="label">Guide for an AI player (read this first) — Hướng dẫn cho AI</p>
+        <ol>
+          <li>Work only with this panel. The game's picture is a canvas you cannot read; this panel says what it shows,
+            and its buttons act in it. The line starting with "#" changes after every button you press: that is how
+            you know an action reached the game. After each action, read the title and the lines below it again.</li>
+          <li>Never press Escape or F1 to F9. Do not change the Room, Relay or Game fields above, or press New room.
+            Keep this tab in front. In a network room the game mode menu, the computer players' count and the Options
+            menu ("Fight!"...) are shared by everyone: leave them to the host.</li>
+          <li>To join the room of your invite link: on "Main menu", set Player 1's name, then press Network Game, Join a
+            room (Connect to Opponent), OK (join the room); an empty room code joins the invite link's room. In the
+            room, press nothing until the title becomes "Character selection".</li>
+          <li>On "Character selection", find the line "Slot N (you)". Press Attack once to join; choose a fighter in
+            "Fighter" and press "Choose this fighter"; press Attack to confirm the fighter and Attack again for the team
+            (Independent). "ready" means done: wait for the match.</li>
+          <li>In the match, the line "You (slot N): ..." is your fighter (HP, MP, place x and z, facing); "Nearest
+            enemy: ..." says which way to go. Blows land within about 15 px of depth (Walk up or down to line up). Best:
+            write several actions in the Action queue and press Run the queue (or Enter); they run one after another
+            while you think, and a new queue replaces what is left of the old. Example: "walk_right 400, attack 3, D>A,
+            wait 300, defend 500". Special moves need MP (the blue bar). Keep sending queues: the match does not wait.</li>
+          <li>When a line says "The match is over", stop and report what happened.</li>
+        </ol>
+      </div>
       <h3 id="agent-title">Game not started</h3>
       <ul id="agent-lines"><li>Press Start game above; the game data downloads first.</li></ul>
       <p class="label">Buttons of this screen</p>
@@ -307,6 +440,14 @@
         <span class="help" style="margin:0">then Attack confirms it</span>
       </div>
       <div class="agent-keys">
+        <p class="label">Action queue: actions one after another, pressed while you think (a new queue takes the place of
+          what is left of the old)</p>
+        <div class="row">
+          <input id="agent-queue" class="wide" autocomplete="off" spellcheck="false" disabled
+            placeholder="walk_right 400, attack 3, D>A, wait 300, defend 500" aria-label="Action queue">
+          <button type="button" id="agent-queue-run" disabled>Run the queue</button>
+        </div>
+        <p class="help" id="agent-queue-help"></p>
         <p class="label">Player 1's keys (in a network room: this computer's first player)</p>
         ${keyRows}
         <div class="row"><button type="button" id="agent-stop" disabled>Stop the keys</button>
@@ -323,15 +464,43 @@
       panel.addEventListener(type, (event) => event.stopPropagation());
     }
     const $ = (id) => panel.querySelector('#' + id);
+    // The line of what is still to press, at once (not with the game's next message: the queue just run is not
+    // "done" because the last one was).
+    const pressingNow = () => { if (view) setText($('agent-pressing'), pressingText()); };
     for (const button of panel.querySelectorAll('[data-keys]')) {
       button.addEventListener('click', () => {
         commands.send('keys', button.dataset.keys);
+        queue = null;
+        pressingNow();
         status(`Pressed ${button.getAttribute('aria-label')}.`);
       });
     }
     $('agent-stop').addEventListener('click', () => {
       commands.send('stop');
+      queue = null;
+      pressingNow();
       status('Stopped the keys still to press.');
+    });
+    // The action queue: run from its button or with Enter in its field.
+    $('agent-queue-help').textContent = `Actions, separated by commas: ${QUEUE_HELP}. Times in milliseconds; 30 s at most.`;
+    const runQueue = () => {
+      const parsed = parseQueue($('agent-queue').value);
+      if (parsed.error) {
+        status(`Action queue not run: ${parsed.error}`);
+        return;
+      }
+      const number = commands.send('queue', parsed.steps);
+      queue = { actions: parsed.actions, steps: parsed.steps.split(',').length, said: false, number };
+      pressingNow();
+      status(`Running the action queue: ${parsed.actions.length} action${parsed.actions.length === 1 ? '' : 's'}, `
+        + `${(parsed.frames / 30).toFixed(1)} s.`);
+    };
+    $('agent-queue-run').addEventListener('click', runQueue);
+    $('agent-queue').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        runQueue();
+      }
     });
     $('agent-fighter-set').addEventListener('click', () => {
       const select = $('agent-fighter');

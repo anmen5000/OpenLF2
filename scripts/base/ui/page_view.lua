@@ -15,10 +15,11 @@
 --
 -- The page's text (globalThis.OpenLF2AiPlan, shared with the Gemini panel's orders) carries the commands as lines
 -- "ui <number> <verb> <rest>", the number growing with each: click <label> (a button of the screen now up), keys
--- <steps> (letters of u d l r c b f, or _ for none, and the frames each is held: "c2,_2,c2"), stop (the keys still
--- to come dropped), name <text> (player 1's, on the main menu), room <digits> (typed into the room field of the join
--- page), fighter <position> (the presses that bring your slot's choice there, on the character selection). What the
--- page asked before the game ran is not done.
+-- <steps> (letters of u d l r c b f, or _ for none, or > and < for forward and back, and the frames each is held:
+-- "c3,_3,c3"; after the keys still to come), queue <steps> (the same in their place: the page's action queue, package
+-- 114), stop (the keys still to come dropped), name <text> (player 1's, on the main menu), room <digits> (typed into
+-- the room field of the join page), fighter <position> (the presses that bring your slot's choice there, on the
+-- character selection). What the page asked before the game ran is not done.
 local constants = require("base/game/constants")
 local controls = require("base/ui/controls")
 local network = require("base/game/network")
@@ -31,7 +32,8 @@ local menus = constants.character_menus
 local option_rows = constants.match_option_rows
 local record_kinds = constants.record_kinds
 local look_every = 3 -- frames between looks at what the page is told (it is sent only when it changed)
-local most_steps = 64 -- key steps waiting at most
+local most_steps = 240 -- key steps waiting at most (an action queue of the page's is up to 30 s of them)
+local frame_ms = 1000 / 30 -- a room's beat: the time a step's frame lasts there (see page_view.before)
 local key_rows = {"Up", "Down", "Left", "Right", "Attack", "Jump", "Defend"}
 local mode_names = {[constants.modes.versus] = "VS mode", [constants.modes.stage] = "Stage mode",
     [constants.modes.championship] = "1 on 1 Championship",
@@ -74,10 +76,14 @@ local function commands(text)
     return list
 end
 
--- Key steps "c2,_2,c2": a step's letters and the frames they are held (1 to 90).
+-- Key steps "c3,_3,c3": a step's letters and the frames they are held (1 to 90). Besides the seven keys' letters
+-- (u d l r c b f) and _ (none), > and < are forward and back: right or left as player 1's fighter faces when the step
+-- begins (an action queue's "D>A" after a walk to the left throws to the left). A match reads the players' keys every
+-- other frame, as LF2 does (base/game/match read_input), so a press or a gap of 1 frame may never be seen there: the
+-- page's are 3 frames, which a room's frames hold for 2 at least (page_view.before).
 local function key_steps(text)
     local steps = {}
-    for letters, frames in text:gmatch("([udlrcbf_]+)(%d+)") do
+    for letters, frames in text:gmatch("([udlrcbf_<>]+)(%d+)") do
         frames = tonumber(frames)
         if frames >= 1 and frames <= 90 then steps[#steps + 1] = {letters = letters:gsub("_", ""), frames = frames} end
     end
@@ -114,6 +120,17 @@ local function own_slots(owner)
     return session.host and 0 or 4, 4
 end
 
+-- Whether player 1's fighter faces right now (in a match; else right), for the key steps' forward and back.
+local function facing_right(owner)
+    local current = owner.active == "match" and owner.match and owner.match.match
+    local first = own_slots(owner)
+    local value = current and first >= 0 and current.items[first]
+    if value and value.record.kind == record_kinds.character and value.owner == first then
+        return value.facing == constants.facings.right
+    end
+    return true
+end
+
 -- Your slot while it is choosing a fighter, with the selection.
 local function choosing(owner)
     local select = owner.active == "characters" and owner.characters
@@ -134,7 +151,9 @@ local function run(view, owner, command)
             end
         end
         note(view, "No button " .. rest .. " on this screen now.")
-    elseif verb == "keys" then
+    elseif verb == "keys" or verb == "queue" then
+        -- An action queue (queue) takes the place of the keys still to come; a key button (keys) goes after them.
+        if verb == "queue" then view.queue = {} end
         for _, step in ipairs(key_steps(rest)) do
             if #view.queue < most_steps then view.queue[#view.queue + 1] = step end
         end
@@ -398,7 +417,8 @@ local function characters_view(view, owner, out)
             add(out.lines, "You are ready: wait for the others (Jump goes back).")
         end
     elseif select.menu == menus.computer_count then
-        add(out.lines, "How many computer players: " .. tostring(select.computers)
+        -- (-100 until the menu's first frame has set it.)
+        add(out.lines, "How many computer players: " .. (select.computers >= 0 and tostring(select.computers) or "...")
             .. " (a ready player: Left and Right change it, Attack confirms).")
     elseif select.menu == menus.computer_slots then
         local position = (select.cursor or 0) + 1
@@ -436,6 +456,9 @@ local function match_view(view, owner, out)
     if not view.state_names then
         view.state_names = {}
         for name, value in pairs(constants.frame_states) do view.state_names[value] = name:gsub("_", " ") end
+        -- (LF2's state 15 has no name of its own: Davis's frames of it are stop_running, crouch, the weapons' throws,
+        -- picking up, ice, tired and jumphit.)
+        view.state_names[15] = view.state_names[15] or "busy (stopping, landing, picking up or throwing)"
         view.names = {}
         local ok, fighters = pcall(require("base/game/catalog").load)
         if ok and type(fighters) == "table" then
@@ -554,8 +577,20 @@ local function message(view, owner)
     if set.device == constants.input_devices.keyboard then
         lines[#lines + 1] = "keys " .. table.concat(set.keys, " ")
     end
-    if #view.queue > 0 then lines[#lines + 1] = "pressing " .. #view.queue end
+    if #view.queue > 0 then
+        local frames = 0
+        for index, step in ipairs(view.queue) do
+            local left = step.frames
+            if index == 1 and step.ends then
+                left = math.max(0, math.ceil((step.ends - engine.network_time()) / frame_ms))
+            end
+            frames = frames + left
+        end
+        lines[#lines + 1] = "pressing " .. #view.queue .. " " .. frames
+    end
     if view.note then lines[#lines + 1] = "note " .. view.note end
+    -- The page's last command the game has taken (an action queue shows as starting until then).
+    lines[#lines + 1] = "done " .. (view.done or 0)
     return table.concat(lines, "\n")
 end
 
@@ -577,7 +612,29 @@ function page_view.before(view, owner, input)
         click.frames = click.frames + 1
         if click.frames >= 2 then view.click = nil end
     end
+    -- In a network room the frames run as the relay's beat brings them, a moment after this computer's keys went out,
+    -- and not always one per 1/30 s here (late ones catch up two to a display refresh): counted by them, a step could
+    -- reach the relay in fewer beats than its frames, and a gap between two presses vanish in the beat's merge. There
+    -- a step lasts its frames by the clock, as the beat does. (Two games in one browser, a room of a relay on the same
+    -- computer, Right twice for a run: steps of 2 frames counted by the frames run, a run 7 times in 12; of 3 frames,
+    -- 11 in 12; of 3 by the clock, 24 in 24.)
+    view.paced = owner.session ~= nil and network.paced(owner.session)
     local step = view.queue[1]
+    if view.paced then
+        local now = engine.network_time()
+        if step and step.ends and now >= step.ends then
+            table.remove(view.queue, 1)
+            step = view.queue[1]
+        end
+        if step and not step.ends then step.ends = now + step.frames * frame_ms end
+    end
+    if step and not step.resolved then
+        step.resolved = true
+        if step.letters:find("[<>]") then
+            local right = facing_right(owner)
+            step.letters = step.letters:gsub(">", right and "r" or "l"):gsub("<", right and "l" or "r")
+        end
+    end
     if step then
         for letter in step.letters:gmatch("%a") do
             if not input[0]:find(letter, 1, true) then input[0] = input[0] .. letter end
@@ -592,10 +649,10 @@ function page_view.before(view, owner, input)
     end
 end
 
--- When the frame runs (in a room, a frame the room ran: an attempt that waits does not count), the held keys count it.
+-- When the frame runs (in a room, the clock counts instead: page_view.before), the held keys count it.
 function page_view.ran(view)
     local step = view.queue[1]
-    if not step then return end
+    if not step or view.paced then return end
     step.frames = step.frames - 1
     if step.frames <= 0 then table.remove(view.queue, 1) end
 end
